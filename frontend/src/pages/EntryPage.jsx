@@ -206,7 +206,9 @@ export default function EntryPage() {
   }
 
   return (
-    <div className="p-4 h-full flex flex-col">
+    <div className="flex flex-col min-h-screen">
+      <div className="flex-1 overflow-y-auto pb-28 p-4">
+
       {/* Header */}
       <div className="flex justify-between items-center mb-4 mt-2">
         <div className="flex items-center gap-2">

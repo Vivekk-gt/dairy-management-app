@@ -54,7 +54,9 @@ export default function Dashboard() {
   }
 
   return (
-    <div className="p-4 bg-slate-50 min-h-full">
+    <div className="flex flex-col min-h-screen">
+      <div className="flex-1 overflow-y-auto pb-28 p-4 bg-slate-50">
+
       {/* Header */}
       <div className="mb-6 mt-2">
         <h1 className="text-2xl font-bold text-slate-800">Overview</h1>

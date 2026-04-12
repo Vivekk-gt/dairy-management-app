@@ -195,7 +195,9 @@ export default function Manage() {
   const filteredUsers = users.filter(u => u.name.toLowerCase().includes(userSearch.toLowerCase()))
 
   return (
-    <div className="p-4 h-full flex flex-col">
+    <div className="flex flex-col min-h-screen">
+      <div className="flex-1 overflow-y-auto pb-28 p-4">
+
       <div className="mb-6 mt-2 flex justify-between items-center bg-white p-4 rounded-2xl shadow-sm border border-slate-100">
         <h1 className="text-2xl font-bold text-slate-800">Management</h1>
         <div className="flex items-center gap-2 flex-wrap">

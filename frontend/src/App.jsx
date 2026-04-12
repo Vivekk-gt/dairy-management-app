@@ -35,8 +35,9 @@ function App() {
   }
 
   return (
-    <div className="flex flex-col h-screen max-w-md mx-auto bg-slate-50 text-slate-800 shadow-xl overflow-hidden relative">
-      <div className="flex-1 overflow-y-auto pb-20">
+    <div className="flex flex-col min-h-screen max-w-md mx-auto bg-slate-50 text-slate-800 shadow-xl relative">
+      <div className="flex-1 pb-28">
+
         <Routes>
           <Route path="/app" element={<EntryPage />} />
           <Route path="/dashboard" element={<Dashboard />} />
@@ -48,7 +49,8 @@ function App() {
       </div>
 
       {/* Bottom Navigation */}
-      <div className="absolute bottom-0 w-full bg-white border-t border-slate-200 flex justify-around items-center p-3 text-xs font-medium text-slate-500 pb-safe">
+      <div className="fixed bottom-0 w-full max-w-md bg-white border-t border-slate-200 flex justify-around items-center p-3 text-xs font-medium text-slate-500 pb-safe z-50">
+
         <Link to="/app" className={`flex flex-col items-center p-2 rounded-xl transition-all ${location.pathname === '/app' || location.pathname === '/' ? 'text-emerald-600 bg-emerald-50' : 'hover:bg-slate-100'}`}>
           <Home size={22} className="mb-1" />
           <span>Entry</span>
