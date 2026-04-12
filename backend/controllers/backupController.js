@@ -9,13 +9,15 @@ const exportBackup = async (req, res) => {
     return res.status(503).json({ error: "MongoDB not connected" });
   }
   try {
-    const users = await User.find();
-    const products = await Product.find();
-    const transactions = await Transaction.find();
-    const payments = await Payment.find();
+    const { companyId } = req;
+    const users = await User.find({ companyId }).lean();
+    const products = await Product.find({ companyId }).lean();
+    const transactions = await Transaction.find({ companyId }).lean();
+    const payments = await Payment.find({ companyId }).lean();
 
     const backupData = {
       timestamp: new Date().toISOString(),
+      companyId,
       data: { users, products, transactions, payments }
     };
     res.setHeader('Content-Type', 'application/json');

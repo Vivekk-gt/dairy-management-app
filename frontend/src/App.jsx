@@ -14,20 +14,40 @@ function App() {
   const fetchUsers = useStore((state) => state.fetchUsers)
   const fetchProducts = useStore((state) => state.fetchProducts)
   const fetchToday = useStore((state) => state.fetchTodayTransactions)
+  const fetchMonthlyReports = useStore((state) => state.fetchMonthlyReports)
   const admin = useStore((state) => state.admin)
+  const token = useStore((state) => state.token)
+  const isReady = useStore((state) => state.isReady)
+  const markReady = useStore((state) => state.markReady)
   const location = useLocation()
 
+  // Mark ready on first render (auth is restored synchronously in store init)
   useEffect(() => {
-    if (admin) {
+    markReady()
+  }, [])
+
+  // Fetch data only when auth is confirmed ready AND we have a valid admin+token
+  useEffect(() => {
+    if (isReady && admin && token) {
        fetchUsers()
        fetchProducts()
-       fetchToday()
+       fetchToday(new Date().toISOString().split('T')[0])
+       fetchMonthlyReports()
     }
-  }, [admin])
+  }, [isReady, admin, token, fetchUsers, fetchProducts, fetchToday, fetchMonthlyReports])
 
   // If on landing page, show it without the mobile shell
   if (location.pathname === '/') {
     return <LandingPage />
+  }
+
+  // Show loading spinner while auth state is being restored
+  if (!isReady) {
+    return (
+      <div className="h-screen w-full bg-slate-50 flex items-center justify-center">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-600"></div>
+      </div>
+    )
   }
 
   if (!admin) {

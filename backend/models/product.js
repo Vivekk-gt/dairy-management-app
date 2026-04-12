@@ -14,9 +14,8 @@ const productSchema = new mongoose.Schema({
     required: true
   },
   companyId: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: "Company",
-    default: "6617deadbeef000000000001",
+    type: String,
+    required: true,
     index: true
   }
 }, { timestamps: true });

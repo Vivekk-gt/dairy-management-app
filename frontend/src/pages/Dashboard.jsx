@@ -9,10 +9,12 @@ import {
   MessageSquare, 
   History,
   ChevronRight,
-  Package
+  Package,
+  Calendar
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import API from '../api/api'
+import { useStore } from '../store/store'
 
 export default function Dashboard() {
   const navigate = useNavigate()
@@ -28,6 +30,9 @@ export default function Dashboard() {
     productSummary: [],
     activity: []
   })
+  
+  const monthlyReports = useStore(state => state.monthlyReports)
+  const fetchMonthlyReports = useStore(state => state.fetchMonthlyReports)
 
   useEffect(() => {
     const fetchDashboard = async () => {
@@ -42,6 +47,7 @@ export default function Dashboard() {
       }
     }
     fetchDashboard()
+    fetchMonthlyReports()
   }, [])
 
 
@@ -125,7 +131,41 @@ export default function Dashboard() {
       </div>
 
       <div className="space-y-6">
-        {/* 3. Top Pending */}
+        {/* 3. Monthly Analytics */}
+        <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm">
+          <div className="flex justify-between items-center mb-4">
+            <h2 className="font-bold text-slate-800 flex items-center gap-2">
+              <span className="w-1.5 h-6 bg-indigo-500 rounded-full"></span>
+              Monthly Analytics
+            </h2>
+          </div>
+          <div className="space-y-4">
+            {monthlyReports.length === 0 && <p className="text-center text-slate-400 text-sm py-4 italic">No monthly data yet.</p>}
+            {monthlyReports.slice(0, 3).map((m, i) => (
+              <div key={i} className="bg-slate-50 p-3 rounded-2xl border border-slate-100">
+                <div className="flex justify-between items-center mb-2">
+                  <div className="flex items-center gap-2">
+                    <Calendar size={14} className="text-indigo-600" />
+                    <span className="font-bold text-slate-700 text-sm">{m.month}</span>
+                  </div>
+                  <span className="text-[10px] font-bold px-2 py-0.5 bg-indigo-100 text-indigo-700 rounded-lg">DELIVERED</span>
+                </div>
+                <div className="flex justify-between items-end">
+                   <div>
+                      <p className="text-xs text-slate-500 font-medium">Total Delivered</p>
+                      <p className="text-lg font-black text-slate-800">₹{m.totalDelivered}</p>
+                   </div>
+                   <div className="text-right">
+                      <p className="text-xs text-slate-500 font-medium">Pending</p>
+                      <p className={`text-lg font-black ${m.totalPending > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>₹{m.totalPending}</p>
+                   </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* 4. Top Pending */}
         <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm">
           <div className="flex justify-between items-center mb-4">
             <h2 className="font-bold text-slate-800 flex items-center gap-2">
@@ -155,7 +195,7 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* 4. Product Summary (Today) */}
+        {/* 5. Product Summary (Today) */}
         <div className="bg-white p-5 rounded-3xl border border-slate-100 shadow-sm">
           <h2 className="font-bold text-slate-800 flex items-center gap-2 mb-4">
             <span className="w-1.5 h-6 bg-blue-500 rounded-full"></span>
@@ -177,7 +217,7 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* 5. Recent Activity */}
+        {/* 6. Recent Activity */}
         <div className="bg-slate-800 text-white p-5 rounded-3xl shadow-xl">
           <h2 className="font-bold flex items-center gap-2 mb-4">
             <span className="w-1.5 h-6 bg-emerald-400 rounded-full"></span>
@@ -203,4 +243,3 @@ export default function Dashboard() {
     </div>
   )
 }
-

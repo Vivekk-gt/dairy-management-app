@@ -2,6 +2,7 @@ const express = require("express");
 const Transaction = require("../models/Transaction");
 const Payment = require("../models/Payment");
 const User = require("../models/user");
+const Product = require("../models/product");
 const router = express.Router();
 
 router.get("/summary", async (req, res) => {
@@ -100,7 +101,21 @@ router.get("/summary", async (req, res) => {
     const topPending = result.slice(0, 5);
     const totalPendingOverall = result.reduce((s, u) => s + u.pending, 0);
 
-    // 4. Activity List
+    // 4. Today product summary
+    const productStats = {};
+    const todayPopulated = await Transaction.find({ companyId: req.companyId, date: { $gte: todayStart, $lte: todayEnd } })
+      .populate('items.productId');
+
+    todayPopulated.forEach((t) => {
+      (Array.isArray(t.items) ? t.items : []).forEach((item) => {
+        const name = item.productId?.name || 'Unknown';
+        const unit = item.productId?.unit || '';
+        if (!productStats[name]) productStats[name] = { qty: 0, unit };
+        productStats[name].qty += item.quantity || 0;
+      });
+    });
+
+    // 5. Activity List
     const activity = [
       ...allTransactions.slice(-20).map(t => {
         const user = userMap[t.personId?.toString()] || { name: "User" };
@@ -132,7 +147,7 @@ router.get("/summary", async (req, res) => {
       },
       topPending,
       activity,
-      productSummary: []
+      productSummary: Object.entries(productStats).map(([name, data]) => ({ name, qty: data.qty, unit: data.unit }))
     });
 
   } catch (error) {

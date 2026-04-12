@@ -7,11 +7,11 @@ const Admin = require("../models/Admin");
 const { sendTemplateMessage } = require("../services/whatsappService");
 
 // Build a detailed WhatsApp message with product-wise breakdown
-const buildReminderMessage = async (user) => {
-  const transactions = await Transaction.find({ personId: user._id, companyId: req.companyId })
-    .populate('items.productId', 'name unit');
-  const payments = await Payment.find({ personId: user._id, companyId: req.companyId });
-  const firstAdmin = await Admin.findOne();
+const buildReminderMessage = async (user, companyId) => {
+  const transactions = await Transaction.find({ personId: user._id, companyId })
+    .populate('items.productId', 'name unit').lean();
+  const payments = await Payment.find({ personId: user._id, companyId }).lean();
+  const firstAdmin = await Admin.findOne({ email: companyId }).lean();
   const upi = firstAdmin?.upiId || process.env.UPI_ID || 'mivivek05@oksbi';
 
   let totalTx = 0;
@@ -65,13 +65,13 @@ const buildReminderMessage = async (user) => {
 const sendReminders = async (req, res) => {
   if (mongoose.connection.readyState !== 1) return res.status(503).json({ error: "No DB" });
   try {
-    const users = await User.find({ companyId: req.companyId });
-    const firstAdmin = await Admin.findOne();
+    const users = await User.find({ companyId: req.companyId }).lean();
+    const firstAdmin = await Admin.findOne({ email: req.companyId }).lean();
     const upi = firstAdmin?.upiId || process.env.UPI_ID || 'mivivek05@oksbi';
     const sent = [];
 
     for (const user of users) {
-      const reminder = await buildReminderMessage(user);
+      const reminder = await buildReminderMessage(user, req.companyId);
       if (reminder && reminder.pending > 0) {
         // Send via Meta API
         const result = await sendTemplateMessage(user.phone, "monthly_reminder", [

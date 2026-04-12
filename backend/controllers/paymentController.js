@@ -43,7 +43,7 @@ const clearDues = async (req, res) => {
     await payment.save();
 
     // Trigger WhatsApp Confirmation
-    const user = await User.findById(userId).lean();
+    const user = await User.findOne({ _id: userId, companyId: req.companyId }).lean();
 
     if (user && user.phone) {
         await sendTemplateMessage(user.phone, "payment_confirmation", [

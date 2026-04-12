@@ -20,9 +20,8 @@ const paymentSchema = new mongoose.Schema({
     default: Date.now,
   },
   companyId: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: "Company",
-    default: "6617deadbeef000000000001",
+    type: String,
+    required: true,
     index: true
   }
 }, {

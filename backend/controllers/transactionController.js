@@ -47,18 +47,29 @@ const getTransactionsByUserId = async (req, res) => {
 const getTodayTransactions = async (req, res) => {
   if (mongoose.connection.readyState !== 1) return res.status(503).json({ error: "No DB" });
   try {
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
-    const endOfToday = new Date();
-    endOfToday.setHours(23, 59, 59, 999);
+    const filter = { companyId: req.companyId };
+    const { startDate, endDate } = req.query;
 
-    const transactions = await Transaction.find({
-      companyId: req.companyId,
-      date: { $gte: startOfToday, $lte: endOfToday }
-    }).lean();
+    if (startDate || endDate) {
+      filter.date = {};
+      if (startDate) {
+        const start = new Date(startDate);
+        if (!isNaN(start)) filter.date.$gte = start;
+      }
+      if (endDate) {
+        const end = new Date(endDate);
+        if (!isNaN(end)) {
+          end.setHours(23, 59, 59, 999);
+          filter.date.$lte = end;
+        }
+      }
+    }
+
+    const transactions = await Transaction.find(filter).sort({ date: -1 }).lean();
 
     res.json({ transactions });
   } catch (error) {
+    console.error("getTodayTransactions failed:", error);
     res.status(500).json({ error: error.message });
   }
 };
@@ -80,9 +91,9 @@ const getTransactionsByDate = async (req, res) => {
       .populate('items.productId', 'name unit')
       .lean();
 
-
     res.json({ transactions });
   } catch (error) {
+    console.error("getTransactionsByDate failed:", error);
     res.status(500).json({ error: error.message });
   }
 };
@@ -90,28 +101,25 @@ const getTransactionsByDate = async (req, res) => {
 const getActiveDates = async (req, res) => {
   if (mongoose.connection.readyState !== 1) return res.status(503).json({ error: "No DB" });
   try {
-    // Get all unique dates that have transactions (last 6 months)
-    const sixMonthsAgo = new Date();
-    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
-
     const transactions = await Transaction.find(
-      { companyId: req.companyId, date: { $gte: sixMonthsAgo } },
+      { companyId: req.companyId },
       { date: 1 }
     ).lean();
 
-
-    // Build a set of unique YYYY-MM-DD strings
     const dateSet = new Set();
-    transactions.forEach(t => {
+    transactions.forEach((t) => {
       const d = new Date(t.date);
-      const yyyy = d.getFullYear();
-      const mm = String(d.getMonth() + 1).padStart(2, '0');
-      const dd = String(d.getDate()).padStart(2, '0');
-      dateSet.add(`${yyyy}-${mm}-${dd}`);
+      if (!isNaN(d)) {
+        const yyyy = d.getFullYear();
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        dateSet.add(`${yyyy}-${mm}-${dd}`);
+      }
     });
 
     res.json({ dates: Array.from(dateSet).sort().reverse() });
   } catch (error) {
+    console.error("getActiveDates failed:", error);
     res.status(500).json({ error: error.message });
   }
 };

@@ -41,9 +41,8 @@ const transactionSchema = new Schema({
     default: Date.now,
   },
   companyId: {
-    type: Schema.Types.ObjectId,
-    ref: "Company",
-    default: "6617deadbeef000000000001",
+    type: String,
+    required: true,
     index: true
   }
 }, {
