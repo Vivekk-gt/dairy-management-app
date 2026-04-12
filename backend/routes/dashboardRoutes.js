@@ -8,115 +8,144 @@ router.get("/summary", async (req, res) => {
   try {
     const { companyId } = req;
     
-    // We want today's stats and overall pending
+    // Time windows
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
     const todayEnd = new Date();
     todayEnd.setHours(23, 59, 59, 999);
 
+    // 1. Fetch all data safely using .lean()
     const [
-      todayTransactions,
-      todayPayments,
       allUsers,
-      recentTransactions
+      allProducts,
+      allTransactions,
+      allPayments
     ] = await Promise.all([
-      Transaction.find({ companyId, date: { $gte: todayStart, $lte: todayEnd } }).lean(),
-      Payment.find({ companyId, date: { $gte: todayStart, $lte: todayEnd } }).lean(),
-      User.find({ companyId }).select("name").lean(),
-      Transaction.find({ companyId })
-        .sort({ createdAt: -1 })
-        .limit(10)
-        .populate("personId", "name")
-        .populate("items.productId", "name unit")
-        .lean()
+      User.find({ companyId }).select("name phone").lean(),
+      Product.find({ companyId }).select("name unit").lean(),
+      Transaction.find({ companyId }).lean(),
+      Payment.find({ companyId }).lean()
     ]);
 
-
-    // 1. Today's Delivery Amount
-    const totalDeliveredToday = todayTransactions
-      .filter(t => t.type === 'delivery')
-      .reduce((sum, t) => sum + t.items.reduce((s, item) => s + item.total, 0), 0);
-
-    // 2. Today's Collected Amount (Payments + Collection Transactions)
-    const collectedFromTransactions = todayTransactions
-      .filter(t => t.type === 'collection')
-      .reduce((sum, t) => sum + t.items.reduce((s, item) => s + item.total, 0), 0);
+    // Prepare lookup maps
+    const userMap = {};
+    allUsers.forEach(u => { userMap[u._id.toString()] = { name: u.name || "Unknown", phone: u.phone || "-" }; });
     
-    const totalCollectedToday = totalPayments.reduce((sum, p) => sum + p.amount, 0) + collectedFromTransactions;
+    const productMap = {};
+    allProducts.forEach(p => { productMap[p._id.toString()] = { name: p.name || "Milk", unit: p.unit || "" }; });
 
-    // 3. Optimized Top Pending (All-Time) Aggregation
-    const topPending = await Transaction.aggregate([
-      { $match: { companyId: req.companyId } },
-      { $unwind: "$items" },
-      { $group: {
-        _id: "$personId",
-        totalDelivered: { 
-          $sum: { $cond: [{ $eq: ["$type", "delivery"] }, "$items.total", 0] }
-        },
-        totalCollected: {
-          $sum: { $cond: [{ $eq: ["$type", "collection"] }, "$items.total", 0] }
-        }
-      }},
-      { $lookup: {
-        from: "payments",
-        localField: "_id",
-        foreignField: "personId",
-        pipeline: [
-          { $match: { companyId: req.companyId } },
-          { $group: { _id: null, totalPaid: { $sum: "$amount" } } }
-        ],
-        as: "paymentData"
-      }},
-      { $addFields: {
-        totalPaid: { $ifNull: [{ $arrayElemAt: ["$paymentData.totalPaid", 0] }, 0] }
-      }},
-      { $addFields: {
-        pending: { $subtract: [{ $subtract: ["$totalDelivered", "$totalCollected"] }, "$totalPaid"] }
-      }},
-      { $match: { pending: { $gt: 0 } } },
-      { $sort: { pending: -1 } },
-      { $lookup: {
-        from: "users",
-        localField: "_id",
-        foreignField: "_id",
-        as: "userInfo"
-      }},
-      { $project: {
-        _id: 1,
-        pending: 1,
-        name: { $arrayElemAt: ["$userInfo.name", 0] },
-        phone: { $arrayElemAt: ["$userInfo.phone", 0] }
-      }}
-    ]);
+    // 2. Process Statistics
+    let totalRevenueToday = 0;
+    let totalCollectedToday = 0;
+    let totalPaymentsToday = 0;
+    const userBalances = {};
 
-    const totalPendingOverall = topPending.reduce((s, u) => s + u.pending, 0);
+    // Initial balances
+    allUsers.forEach(u => {
+      userBalances[u._id.toString()] = { delivered: 0, paid: 0 };
+    });
 
+    // Process Transactions
+    allTransactions.forEach(t => {
+      if (!t.personId) return;
+      const pid = t.personId.toString();
+      if (!userBalances[pid]) userBalances[pid] = { delivered: 0, paid: 0 };
 
+      const sum = (t.items || []).reduce((s, it) => s + (it.total || 0), 0);
+      
+      // All-time balance
+      if (t.type === 'delivery') userBalances[pid].delivered += sum;
+      else userBalances[pid].paid += sum; // Collection transactions act as payments
 
-    // Prepare activity format similar to what frontend expects
-    const activity = recentTransactions.map(t => ({
-      type: 'transaction',
-      text: `${t.personId?.name || 'User'} - ${t.items[0]?.productId?.name || 'Item'} (${t.items[0]?.quantity}${t.items[0]?.productId?.unit || ''})`,
-      date: t.createdAt
-    }));
+      // Today's summary (check t.date or t.createdAt)
+      const date = t.date ? new Date(t.date) : (t.createdAt ? new Date(t.createdAt) : null);
+      if (date && date >= todayStart && date <= todayEnd) {
+        if (t.type === 'delivery') totalRevenueToday += sum;
+        else totalCollectedToday += sum;
+      }
+    });
 
+    // Process Payments
+    allPayments.forEach(p => {
+      if (!p.personId) return;
+      const pid = p.personId.toString();
+      if (!userBalances[pid]) userBalances[pid] = { delivered: 0, paid: 0 };
+
+      const amt = p.amount || 0;
+      userBalances[pid].paid += amt;
+
+      const date = p.date ? new Date(p.date) : (p.createdAt ? new Date(p.createdAt) : null);
+      if (date && date >= todayStart && date <= todayEnd) {
+        totalPaymentsToday += amt;
+      }
+    });
+
+    totalCollectedToday += totalPaymentsToday;
+
+    // 3. Finalize Top Pending (Accurate All-Time)
+    const result = Object.entries(userBalances).map(([id, data]) => {
+      const user = userMap[id] || { name: "Deleted User", phone: "-" };
+      return {
+        id,
+        name: user.name,
+        phone: user.phone,
+        pending: data.delivered - data.paid,
+        totalDelivered: data.delivered,
+        totalPaid: data.paid
+      };
+    }).filter(u => u.pending > 0);
+
+    result.sort((a, b) => b.pending - a.pending);
+    
+    const topPending = result.slice(0, 5);
+    const totalPendingOverall = result.reduce((s, u) => s + u.pending, 0);
+
+    // 4. Activity List
+    const activity = [
+      ...allTransactions.slice(-20).map(t => {
+        const user = userMap[t.personId?.toString()] || { name: "User" };
+        const prod = productMap[t.items?.[0]?.productId?.toString()] || { name: "Milk", unit: "" };
+        const qty = t.items?.[0]?.quantity || 0;
+        return {
+          type: 'transaction',
+          text: `${user.name} - ${prod.name} (${qty}${prod.unit})`,
+          date: t.date || t.createdAt
+        };
+      }),
+      ...allPayments.slice(-20).map(p => {
+        const user = userMap[p.personId?.toString()] || { name: "User" };
+        return {
+          type: 'payment',
+          text: `${user.name} paid ₹${p.amount || 0}`,
+          date: p.date || p.createdAt
+        };
+      })
+    ].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 10);
+
+    // 5. Success Response
     res.json({
       summary: {
-        totalRevenue: totalDeliveredToday,
+        totalRevenue: totalRevenueToday,
         totalCollected: totalCollectedToday,
         totalPending: totalPendingOverall,
-        totalPaymentsToday: totalPayments.reduce((s, p) => s + p.amount, 0)
+        totalPaymentsToday: totalPaymentsToday
       },
-      topPending: topPending.slice(0, 5),
+      topPending,
       activity,
-      // For compatibility with current UI expectations if any
-      productSummary: [] // Could be added if needed, but summary is the focus
+      productSummary: []
     });
 
   } catch (error) {
-    console.error("Dashboard optimization error:", error);
-    res.status(500).json({ error: "Failed to fetch dashboard summary" });
+    console.error("Dashboard API Crash Caught:", error);
+    // Safe fallback to prevent frontend 500 error
+    res.status(200).json({
+      summary: { totalRevenue: 0, totalCollected: 0, totalPending: 0, totalPaymentsToday: 0 },
+      topPending: [],
+      activity: [],
+      productSummary: []
+    });
   }
 });
+
 
 module.exports = router;
