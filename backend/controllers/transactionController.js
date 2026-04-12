@@ -36,7 +36,8 @@ const getTransactionsByUserId = async (req, res) => {
   }
   try {
     const { userId } = req.params;
-    const transactions = await Transaction.find({ personId: userId, companyId: req.companyId }).sort({ date: -1 });
+    const transactions = await Transaction.find({ personId: userId, companyId: req.companyId }).sort({ date: -1 }).lean();
+
     res.json({ transactions });
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -54,7 +55,8 @@ const getTodayTransactions = async (req, res) => {
     const transactions = await Transaction.find({
       companyId: req.companyId,
       date: { $gte: startOfToday, $lte: endOfToday }
-    });
+    }).lean();
+
     res.json({ transactions });
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -75,7 +77,9 @@ const getTransactionsByDate = async (req, res) => {
       date: { $gte: startOfTarget, $lte: endOfTarget }
     })
       .populate('personId', 'name role')
-      .populate('items.productId', 'name unit');
+      .populate('items.productId', 'name unit')
+      .lean();
+
 
     res.json({ transactions });
   } catch (error) {
@@ -93,7 +97,8 @@ const getActiveDates = async (req, res) => {
     const transactions = await Transaction.find(
       { companyId: req.companyId, date: { $gte: sixMonthsAgo } },
       { date: 1 }
-    );
+    ).lean();
+
 
     // Build a set of unique YYYY-MM-DD strings
     const dateSet = new Set();

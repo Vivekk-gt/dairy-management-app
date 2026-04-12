@@ -9,12 +9,15 @@ export default function AuthPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+
   
   const setAdmin = useStore(state => state.setAdmin)
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
+    setLoading(true)
     try {
       if (isLogin) {
         const res = await API.post('/auth/login', { email, password })
@@ -24,9 +27,12 @@ export default function AuthPage() {
         setAdmin(res.data.admin, res.data.token)
       }
     } catch (err) {
-      setError(err.response?.data?.error || "Authentication failed")
+      setError(err instanceof Error ? err.message : "Authentication failed")
+    } finally {
+      setLoading(false)
     }
   }
+
 
   return (
     <div className="h-screen w-full bg-slate-50 flex items-center justify-center p-4">
@@ -60,9 +66,14 @@ export default function AuthPage() {
               <input type="password" required className="w-full bg-slate-50 border border-slate-200 mt-1 p-3 rounded-xl outline-none focus:border-emerald-500" value={password} onChange={e=>setPassword(e.target.value)} />
            </div>
 
-           <button type="submit" className="mt-4 bg-emerald-600 text-white font-bold py-4 rounded-xl shadow-md active:bg-emerald-700 transition">
-             {isLogin ? "Sign In" : "Register"}
-           </button>
+            <button 
+              type="submit" 
+              disabled={loading}
+              className={`mt-4 bg-emerald-600 text-white font-bold py-4 rounded-xl shadow-md active:bg-emerald-700 transition ${loading ? 'opacity-70 cursor-not-allowed' : ''}`}
+            >
+              {loading ? "Please wait..." : (isLogin ? "Sign In" : "Register")}
+            </button>
+
          </form>
 
          <p className="text-center mt-6 text-sm text-slate-500">

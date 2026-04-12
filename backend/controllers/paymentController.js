@@ -25,13 +25,15 @@ const clearDues = async (req, res) => {
     const { mode } = req.body;
 
     // Calculate pending
-    const transactions = await Transaction.find({ personId: userId, companyId: req.companyId });
+    const transactions = await Transaction.find({ personId: userId, companyId: req.companyId }).lean();
+
     let totalTx = 0;
     transactions.forEach(t => {
       t.items.forEach(item => { totalTx += item.total; });
     });
 
-    const payments = await Payment.find({ personId: userId, companyId: req.companyId });
+    const payments = await Payment.find({ personId: userId, companyId: req.companyId }).lean();
+
     const totalPaid = payments.reduce((acc, p) => acc + p.amount, 0);
     const pending = totalTx - totalPaid;
 
@@ -41,7 +43,8 @@ const clearDues = async (req, res) => {
     await payment.save();
 
     // Trigger WhatsApp Confirmation
-    const user = await User.findById(userId);
+    const user = await User.findById(userId).lean();
+
     if (user && user.phone) {
         await sendTemplateMessage(user.phone, "payment_confirmation", [
             user.name,

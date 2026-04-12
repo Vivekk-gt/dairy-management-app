@@ -46,6 +46,8 @@ const userSchema = new mongoose.Schema({
   timestamps: true,
 });
 
-userSchema.index({ companyId: 1 });
+userSchema.index({ createdAt: -1 });
+
+
 
 module.exports = mongoose.model("User", userSchema);

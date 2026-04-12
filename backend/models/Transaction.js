@@ -51,9 +51,10 @@ const transactionSchema = new Schema({
 });
 
 // Compound indexes for fast queries by userId and date
-transactionSchema.index({ companyId: 1 });
 transactionSchema.index({ companyId: 1, date: -1 });
+
 transactionSchema.index({ personId: 1, date: -1 });
 transactionSchema.index({ date: -1 });
+transactionSchema.index({ createdAt: -1 });
 
 module.exports = mongoose.model("Transaction", transactionSchema);

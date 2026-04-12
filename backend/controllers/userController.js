@@ -50,7 +50,8 @@ const getAllUsers = async (req, res) => {
     return res.status(503).json({ error: "MongoDB not connected" });
   }
   try {
-    const users = await User.find({ companyId: req.companyId });
+    const users = await User.find({ companyId: req.companyId }).lean();
+
     res.json({ users });
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -71,7 +72,9 @@ const getLedger = async (req, res) => {
     // Fetch transactions with product details populated
     const transactions = await Transaction.find({ personId: userId, companyId: req.companyId, date: { $gte: sixMonthsAgo } })
       .populate('items.productId', 'name unit')
-      .sort({ date: -1 });
+      .sort({ date: -1 })
+      .lean();
+
 
     // Build product-wise breakdown
     const productMap = {};
@@ -101,7 +104,8 @@ const getLedger = async (req, res) => {
     const productBreakdown = Object.values(productMap);
 
     // Total payments sum
-    const payments = await Payment.find({ personId: userId, companyId: req.companyId, date: { $gte: sixMonthsAgo }});
+    const payments = await Payment.find({ personId: userId, companyId: req.companyId, date: { $gte: sixMonthsAgo }}).lean();
+
     let totalPaymentsAmount = payments.reduce((acc, p) => acc + p.amount, 0);
 
     const pendingAmount = totalTransactionsAmount - totalPaymentsAmount;
@@ -142,9 +146,10 @@ const getDashboardStats = async (req, res) => {
     const totalPaymentsToday = todayPayments.reduce((s, p) => s + p.amount, 0);
 
     // 2. Total Pending (Aggregate all users)
-    const users = await User.find({ companyId: req.companyId }).select('name role lastLoginAt');
-    const allTx = await Transaction.find({ companyId: req.companyId });
-    const allPay = await Payment.find({ companyId: req.companyId });
+    const users = await User.find({ companyId: req.companyId }).select('name role lastLoginAt').lean();
+    const allTx = await Transaction.find({ companyId: req.companyId }).lean();
+    const allPay = await Payment.find({ companyId: req.companyId }).lean();
+
 
     const userBalances = {};
     users.forEach(u => userBalances[u._id] = { name: u.name, balance: 0 });

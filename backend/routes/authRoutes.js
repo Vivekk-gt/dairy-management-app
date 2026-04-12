@@ -77,11 +77,42 @@ router.put("/profile/update", async (req, res) => {
 // Get all admins (to see who is accessing)
 router.get("/admins", async (req, res) => {
   try {
-    const admins = await Admin.find().select("-password");
+    const admins = await Admin.find().select("-password").lean();
+
     res.json({ admins });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
+// Admin-only Password Reset
+router.post("/reset-password", async (req, res) => {
+  try {
+    const { userId, newPassword, adminCode } = req.body;
+    
+    // Hardcoded admin code validation
+    if (adminCode !== "DAIRY2026") {
+      return res.status(403).json({ error: "Invalid admin authorization code" });
+    }
+
+    if (!userId || !newPassword) {
+      return res.status(400).json({ error: "User ID and new password are required" });
+    }
+
+    const admin = await Admin.findById(userId);
+    if (!admin) return res.status(404).json({ error: "User not found" });
+
+    const salt = await bcrypt.genSalt(10);
+    const hashedPassword = await bcrypt.hash(newPassword, salt);
+    
+    admin.password = hashedPassword;
+    await admin.save();
+
+    res.json({ message: "Password reset successful" });
+  } catch (err) {
+    res.status(500).json({ error: "Internal server error during password reset" });
+  }
+});
+
 module.exports = router;
+

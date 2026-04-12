@@ -132,9 +132,12 @@ export default function EntryPage() {
   const [savedItems, setSavedItems] = useState([])
   const [showSavedFlash, setShowSavedFlash] = useState(false)
 
-  const submitTransaction = async () => {
-    if (!qty || !activeProduct || !selectedUser) return
+  const [submitting, setSubmitting] = useState(false)
 
+  const submitTransaction = async () => {
+    if (!qty || !activeProduct || !selectedUser || submitting) return
+
+    setSubmitting(true)
     const customPrice = selectedUser.customPrices?.[activeProduct._id]
     const finalPrice = customPrice || activeProduct.defaultPrice
 
@@ -159,9 +162,12 @@ export default function EntryPage() {
       fetchToday(entryDate)
     } catch (e) {
       console.error(e)
-      alert("Failed to save")
+      alert(e instanceof Error ? e.message : "Failed to save entry. Please try again.")
+    } finally {
+      setSubmitting(false)
     }
   }
+
 
   const handleNextUser = () => {
     const currentIndex = filteredUsers.findIndex(u => u._id === selectedUser._id)
@@ -481,11 +487,12 @@ export default function EntryPage() {
                   </div>
                   <button
                     onClick={submitTransaction}
-                    disabled={!qty}
-                    className="bg-emerald-600 active:bg-emerald-700 disabled:opacity-50 text-white font-bold py-4 px-8 rounded-xl shadow-lg transition-all"
+                    disabled={!qty || submitting}
+                    className="bg-emerald-600 active:bg-emerald-700 disabled:opacity-50 text-white font-bold py-4 px-8 rounded-xl shadow-lg transition-all min-w-[100px]"
                   >
-                    SAVE
+                    {submitting ? '...' : 'SAVE'}
                   </button>
+
                 </div>
               </div>
             )}

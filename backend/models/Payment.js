@@ -29,8 +29,10 @@ const paymentSchema = new mongoose.Schema({
   timestamps: true,
 });
 
-paymentSchema.index({ companyId: 1 });
 paymentSchema.index({ companyId: 1, date: -1 });
+
 paymentSchema.index({ personId: 1, date: -1 });
+paymentSchema.index({ createdAt: -1 });
+
 
 module.exports = mongoose.model("Payment", paymentSchema);

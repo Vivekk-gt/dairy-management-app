@@ -21,6 +21,8 @@ const backupRoutes = require("./routes/backupRoutes");
 const authRoutes = require("./routes/authRoutes");
 const reminderRoutes = require("./routes/reminderRoutes");
 const reportRoutes = require("./routes/reportRoutes");
+const dashboardRoutes = require("./routes/dashboardRoutes");
+
 require("./jobs/automation");
 
 app.use("/product", productRoutes);
@@ -31,6 +33,8 @@ app.use("/backup", backupRoutes);
 app.use("/auth", authRoutes);
 app.use("/reminder", reminderRoutes);
 app.use("/report", reportRoutes);
+app.use("/dashboard", dashboardRoutes);
+
 
 const defaultMongoUri = "mongodb://127.0.0.1:27017/dairy-app";
 const mongoUri = process.env.MONGO_URI || defaultMongoUri;

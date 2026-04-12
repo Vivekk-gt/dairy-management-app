@@ -42,7 +42,8 @@ const getAllProducts = async (req, res) => {
     return res.status(503).json({ error: "MongoDB not connected" });
   }
   try {
-    const products = await Product.find({ companyId: req.companyId });
+    const products = await Product.find({ companyId: req.companyId }).lean();
+
     res.json({ products });
   } catch (error) {
     res.status(500).json({ error: error.message });

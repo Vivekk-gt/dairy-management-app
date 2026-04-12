@@ -32,8 +32,9 @@ export default function Dashboard() {
   useEffect(() => {
     const fetchDashboard = async () => {
       try {
-        const res = await API.get('/user/dashboard')
-        setData(res.data)
+        setLoading(true);
+        const res = await API.get('/dashboard/summary')
+        setData(prev => ({ ...prev, ...res.data }))
       } catch (e) {
         console.error("Dashboard fetch failed", e)
       } finally {
@@ -42,6 +43,7 @@ export default function Dashboard() {
     }
     fetchDashboard()
   }, [])
+
 
   if (loading) {
     return (
