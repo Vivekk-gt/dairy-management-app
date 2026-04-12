@@ -170,11 +170,20 @@ export default function Ledger() {
                   <div className="bg-slate-100 p-3 rounded-full text-slate-500">
                     <User size={20} />
                   </div>
-                  <div className="flex-1">
-                    <p className="font-semibold text-slate-800">{u.name}</p>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold text-slate-800 truncate">{u.name}</p>
                     <p className="text-xs text-slate-400">{u.phone}</p>
                   </div>
-                  <div className="text-emerald-600 font-bold text-xs bg-emerald-50 px-2 py-1 rounded-lg">View →</div>
+                  <div className="flex items-center gap-2 text-right">
+                    <div className={`w-2 h-2 rounded-full ${u.pending > 0 ? 'bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.4)]' : 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.4)]'}`}></div>
+                    <div className="flex flex-col">
+                      <p className={`text-sm font-black ${u.pending > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                        ₹{u.pending || 0}
+                      </p>
+                      <p className="text-[9px] font-bold text-slate-400 uppercase tracking-tighter">Pending</p>
+                    </div>
+                  </div>
+
                 </div>
               ))}
               {filteredUsers.length === 0 && (

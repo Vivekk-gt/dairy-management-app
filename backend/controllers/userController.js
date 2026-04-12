@@ -50,12 +50,67 @@ const getAllUsers = async (req, res) => {
     return res.status(503).json({ error: "MongoDB not connected" });
   }
   try {
-    const users = await User.find({ companyId: req.companyId }).lean();
+    const users = await User.aggregate([
+      { $match: { companyId: req.companyId } },
+      { $lookup: {
+        from: "transactions",
+        localField: "_id",
+        foreignField: "personId",
+        as: "transactions"
+      }},
+      { $lookup: {
+        from: "payments",
+        localField: "_id",
+        foreignField: "personId",
+        as: "payments"
+      }},
+      { $addFields: {
+        totalDelivered: {
+          $sum: {
+            $map: {
+              input: "$transactions",
+              as: "t",
+              in: {
+                $cond: [
+                  { $eq: ["$$t.type", "delivery"] },
+                  { $sum: "$$t.items.total" },
+                  0
+                ]
+              }
+            }
+          }
+        },
+        totalCollectionTrx: {
+          $sum: {
+            $map: {
+              input: "$transactions",
+              as: "t",
+              in: {
+                $cond: [
+                  { $eq: ["$$t.type", "collection"] },
+                  { $sum: "$$t.items.total" },
+                  0
+                ]
+              }
+            }
+          }
+        },
+        totalPaid: { $sum: "$payments.amount" }
+      }},
+      { $addFields: {
+        pending: { $subtract: [{ $subtract: ["$totalDelivered", "$totalCollectionTrx"] }, "$totalPaid"] }
+      }},
+      { $project: {
+        transactions: 0,
+        payments: 0
+      }}
+    ]);
 
     res.json({ users });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
+
 };
 
 const getLedger = async (req, res) => {

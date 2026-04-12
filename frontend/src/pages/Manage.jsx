@@ -358,7 +358,10 @@ export default function Manage() {
              </div>
           </div>
         )}
+        </div>
       </div>
     </div>
   )
 }
+
+

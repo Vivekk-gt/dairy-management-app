@@ -130,8 +130,9 @@ export default function Dashboard() {
           <div className="flex justify-between items-center mb-4">
             <h2 className="font-bold text-slate-800 flex items-center gap-2">
               <span className="w-1.5 h-6 bg-rose-500 rounded-full"></span>
-              Top Pending Users
+              Top Pending Users (All Time)
             </h2>
+
             <button onClick={() => navigate('/ledger')} className="text-xs font-bold text-emerald-600 flex items-center gap-1">
               View All <ChevronRight size={14} />
             </button>
@@ -198,7 +199,8 @@ export default function Dashboard() {
       </div>
 
       {/* Footer padding */}
-      <div className="h-10"></div>
+      </div>
     </div>
   )
 }
+

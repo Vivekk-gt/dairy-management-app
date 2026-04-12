@@ -18,15 +18,11 @@ router.get("/summary", async (req, res) => {
       todayTransactions,
       todayPayments,
       allUsers,
-      allTransactions,
-      allPayments,
       recentTransactions
     ] = await Promise.all([
       Transaction.find({ companyId, date: { $gte: todayStart, $lte: todayEnd } }).lean(),
       Payment.find({ companyId, date: { $gte: todayStart, $lte: todayEnd } }).lean(),
       User.find({ companyId }).select("name").lean(),
-      Transaction.find({ companyId }).lean(),
-      Payment.find({ companyId }).lean(),
       Transaction.find({ companyId })
         .sort({ createdAt: -1 })
         .limit(10)
@@ -34,6 +30,7 @@ router.get("/summary", async (req, res) => {
         .populate("items.productId", "name unit")
         .lean()
     ]);
+
 
     // 1. Today's Delivery Amount
     const totalDeliveredToday = todayTransactions
@@ -47,32 +44,54 @@ router.get("/summary", async (req, res) => {
     
     const totalCollectedToday = totalPayments.reduce((sum, p) => sum + p.amount, 0) + collectedFromTransactions;
 
-    // 3. Total Pending (Aggregate)
-    const userBalances = {};
-    allUsers.forEach(u => userBalances[u._id] = { name: u.name, balance: 0 });
-
-    allTransactions.forEach(t => {
-      if (userBalances[t.personId]) {
-        const sum = t.items.reduce((s, it) => s + it.total, 0);
-        // Delivery increases balance (user owes more), Collection decreases it? 
-        // Actually, usually: Delivery = user owes, Collection = user paid (but sometimes collection is recorded as a transaction type)
-        if (t.type === 'delivery') userBalances[t.personId].balance += sum;
-        else userBalances[t.personId].balance -= sum;
-      }
-    });
-
-    allPayments.forEach(p => {
-      if (userBalances[p.personId]) {
-        userBalances[p.personId].balance -= p.amount;
-      }
-    });
-
-    const topPending = Object.entries(userBalances)
-      .map(([id, data]) => ({ id, name: data.name, pending: data.balance }))
-      .filter(u => u.pending > 0)
-      .sort((a, b) => b.pending - a.pending);
+    // 3. Optimized Top Pending (All-Time) Aggregation
+    const topPending = await Transaction.aggregate([
+      { $match: { companyId: req.companyId } },
+      { $unwind: "$items" },
+      { $group: {
+        _id: "$personId",
+        totalDelivered: { 
+          $sum: { $cond: [{ $eq: ["$type", "delivery"] }, "$items.total", 0] }
+        },
+        totalCollected: {
+          $sum: { $cond: [{ $eq: ["$type", "collection"] }, "$items.total", 0] }
+        }
+      }},
+      { $lookup: {
+        from: "payments",
+        localField: "_id",
+        foreignField: "personId",
+        pipeline: [
+          { $match: { companyId: req.companyId } },
+          { $group: { _id: null, totalPaid: { $sum: "$amount" } } }
+        ],
+        as: "paymentData"
+      }},
+      { $addFields: {
+        totalPaid: { $ifNull: [{ $arrayElemAt: ["$paymentData.totalPaid", 0] }, 0] }
+      }},
+      { $addFields: {
+        pending: { $subtract: [{ $subtract: ["$totalDelivered", "$totalCollected"] }, "$totalPaid"] }
+      }},
+      { $match: { pending: { $gt: 0 } } },
+      { $sort: { pending: -1 } },
+      { $lookup: {
+        from: "users",
+        localField: "_id",
+        foreignField: "_id",
+        as: "userInfo"
+      }},
+      { $project: {
+        _id: 1,
+        pending: 1,
+        name: { $arrayElemAt: ["$userInfo.name", 0] },
+        phone: { $arrayElemAt: ["$userInfo.phone", 0] }
+      }}
+    ]);
 
     const totalPendingOverall = topPending.reduce((s, u) => s + u.pending, 0);
+
+
 
     // Prepare activity format similar to what frontend expects
     const activity = recentTransactions.map(t => ({

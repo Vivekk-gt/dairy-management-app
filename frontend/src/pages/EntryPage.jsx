@@ -517,6 +517,8 @@ export default function EntryPage() {
           </div>
         </div>
       )}
+      </div>
     </div>
   )
 }
+

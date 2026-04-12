@@ -29,42 +29,65 @@ const exportBackup = async (req, res) => {
 const exportCsv = async (req, res) => {
   if (mongoose.connection.readyState !== 1) return res.status(503).send("MongoDB not connected");
   try {
+    const { companyId } = req;
+    
     // Build a product lookup map
-    const products = await Product.find();
+    const products = await Product.find({ companyId }).lean();
     const productMap = {};
     products.forEach(p => { productMap[p._id.toString()] = p.name; });
 
-    const transactions = await Transaction.find().populate('personId').sort({ date: -1 });
-    const payments = await Payment.find().populate('personId').sort({ date: -1 });
+    const transactions = await Transaction.find({ companyId }).populate('personId').sort({ date: -1 }).lean();
+    const payments = await Payment.find({ companyId }).populate('personId').sort({ date: -1 }).lean();
 
-    let csv = "Date,Type,User Name,User Role,Product,Quantity,Price,Total Amount\n";
+    // Helper to sanitize CSV fields
+    const clean = (val) => {
+      if (val === null || val === undefined || val === "") return "-";
+      // Escape quotes for CSV
+      return String(val).replace(/"/g, '""');
+    };
+
+    let csv = "\uFEFF"; // UTF-8 BOM for Excel
+    csv += "Date,Type,User Name,User Role,Product,Quantity,Price,Total Amount\n";
 
     transactions.forEach(t => {
-      const date = new Date(t.date).toLocaleDateString('en-IN');
-      const userName = t.personId?.name || "Deleted User";
-      const userRole = t.personId?.role || "N/A";
-      t.items.forEach(item => {
-        const prodName = productMap[item.productId?.toString()] || "Unknown Product";
-        csv += `"${date}","${t.type}","${userName}","${userRole}","${prodName}","${item.quantity}","${item.price}","${item.total}"\n`;
-      });
+      const date = t.date ? new Date(t.date).toLocaleDateString('en-IN') : "-";
+      const userName = clean(t.personId?.name || "Deleted User");
+      const userRole = clean(t.personId?.role || "N/A");
+      
+      const items = t.items || [];
+      if (items.length === 0) {
+        csv += `"${date}","${clean(t.type)}","${userName}","${userRole}","-","-","-","0"\n`;
+      } else {
+        items.forEach(item => {
+          const prodName = clean(productMap[item.productId?.toString()] || "Unknown Product");
+          const qty = clean(item.quantity);
+          const price = clean(item.price);
+          const total = clean(item.total);
+          csv += `"${date}","${clean(t.type)}","${userName}","${userRole}","${prodName}","${qty}","${price}","${total}"\n`;
+        });
+      }
     });
 
     // Add payments as separate rows
     payments.forEach(p => {
-      const date = new Date(p.date).toLocaleDateString('en-IN');
-      const userName = p.personId?.name || "Deleted User";
-      const userRole = p.personId?.role || "N/A";
-      csv += `"${date}","payment","${userName}","${userRole}","—","—","—","${p.amount}"\n`;
+      const date = p.date ? new Date(p.date).toLocaleDateString('en-IN') : "-";
+      const userName = clean(p.personId?.name || "Deleted User");
+      const userRole = clean(p.personId?.role || "N/A");
+      const amount = clean(p.amount);
+      // Fixed 8-column structure for payments
+      csv += `"${date}","payment","${userName}","${userRole}","-","-","-","${amount}"\n`;
     });
 
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename=dairy_data_${Date.now()}.csv`);
-    res.send(csv);
+    // Ensure correct UTF-8 encoding with BOM
+    res.send(Buffer.from(csv, 'utf8'));
   } catch (err) {
     console.error("CSV export error:", err);
-    res.status(500).send(err.message);
+    res.status(500).send("Export failed. Please check server logs.");
   }
 };
+
 
 module.exports = {
   exportBackup,
