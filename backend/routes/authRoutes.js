@@ -31,7 +31,7 @@ router.post("/register", async (req, res) => {
     const jwtSecret = process.env.JWT_SECRET;
     if (!jwtSecret) return res.status(500).json({ error: "Server misconfigured" });
     const token = jwt.sign({ id: admin._id, email: admin.email }, jwtSecret, { expiresIn: "30d" });
-    res.json({ token, admin: { _id: admin._id, name: admin.name, phone: admin.phone, email: admin.email }, companyId: admin.email });
+    res.json({ token, admin: { _id: admin._id, name: admin.name, phone: admin.phone, email: admin.email, upiId: admin.upiId }, companyId: admin.email });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -57,7 +57,7 @@ router.post("/login", async (req, res) => {
     const jwtSecret = process.env.JWT_SECRET;
     if (!jwtSecret) return res.status(500).json({ error: "Server misconfigured" });
     const token = jwt.sign({ id: admin._id, email: admin.email }, jwtSecret, { expiresIn: "30d" });
-    res.json({ token, admin: { _id: admin._id, name: admin.name, phone: admin.phone, email: admin.email, lastLoginAt: admin.lastLoginAt }, companyId: admin.email });
+    res.json({ token, admin: { _id: admin._id, name: admin.name, phone: admin.phone, email: admin.email, upiId: admin.upiId, lastLoginAt: admin.lastLoginAt }, companyId: admin.email });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

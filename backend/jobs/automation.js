@@ -146,7 +146,7 @@ cron.schedule('0 9 1 * *', async () => {
             const companyId = (admin.email || '').toLowerCase().trim();
             if (!companyId) continue;
             const users = await User.find({ role: 'consumer', companyId }).lean();
-            const upi = admin.upiId || process.env.UPI_ID || 'mivivek05@oksbi';
+            const upi = (admin.upiId || '').trim();
 
             for (const user of users) {
                  const txs = await Transaction.find({ personId: user._id, companyId }).lean();
@@ -172,7 +172,7 @@ cron.schedule('0 9 1 * *', async () => {
                         user.name,
                         summaryStr || "Full details in App",
                         pending.toFixed(2),
-                        upi
+                        upi || "UPI ID not configured"
                      ]);
                  }
             }

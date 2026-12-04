@@ -12,7 +12,7 @@ const buildReminderMessage = async (user, companyId) => {
     .populate('items.productId', 'name unit').lean();
   const payments = await Payment.find({ personId: user._id, companyId }).lean();
   const firstAdmin = await Admin.findOne({ email: companyId }).lean();
-  const upi = firstAdmin?.upiId || process.env.UPI_ID || 'mivivek05@oksbi';
+  const upi = (firstAdmin?.upiId || '').trim();
 
   let totalTx = 0;
   const productMap = {};
@@ -45,8 +45,12 @@ const buildReminderMessage = async (user, companyId) => {
     msg += `\n💵 *Total Bill: ₹${totalTx}*\n`;
     msg += `💳 *Amount Paid: ₹${totalPaid}*\n`;
     msg += `📍 *Balance Due: ₹${pending}*\n\n`;
-    msg += `🙏 Please pay using the UPI ID below:\n`;
-    msg += `👉 *${upi}*\n\n`;
+    if (upi) {
+      msg += `🙏 Please pay using the UPI ID below:\n`;
+      msg += `👉 *${upi}*\n\n`;
+    } else {
+      msg += `Please configure your UPI ID in Manage before making a payment.\n\n`;
+    }
     msg += `Thank you for choosing us! ✨ Have a great day! 😊`;
   } else {
     msg += `📊 *Supply Summary:* \n`;
@@ -67,7 +71,7 @@ const sendReminders = async (req, res) => {
   try {
     const users = await User.find({ companyId: req.companyId }).lean();
     const firstAdmin = await Admin.findOne({ email: req.companyId }).lean();
-    const upi = firstAdmin?.upiId || process.env.UPI_ID || 'mivivek05@oksbi';
+    const upi = (firstAdmin?.upiId || '').trim();
     const sent = [];
 
     for (const user of users) {

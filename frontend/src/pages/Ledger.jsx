@@ -5,6 +5,7 @@ import API from '../api/api'
 
 export default function Ledger() {
   const users = useStore((state) => state.users)
+  const admin = useStore((state) => state.admin)
   const [activeTab, setActiveTab] = useState('consumer')
   const [search, setSearch] = useState('')
   const [selectedUser, setSelectedUser] = useState(null)
@@ -91,7 +92,12 @@ export default function Ledger() {
     msg += `\n📍 *Pending: ₹${pending}*`
     
     if (selectedUser.role === 'consumer') {
-      msg += `\n\n🙏 Please clear your dues using UPI:\n👉 *mivivek05@oksbi*\n\nThank you! 😊`
+      const upiId = (admin?.upiId || '').trim()
+      if (upiId) {
+        msg += `\n\n🙏 Please clear your dues using UPI:\n👉 *${upiId}*\n\nThank you! 😊`
+      } else {
+        msg += `\n\nPlease configure your UPI ID in Manage before requesting payment. Thank you! 😊`
+      }
     } else {
       msg += `\n\n✨ We will process your payment soon. Thank you! 🤝`
     }
