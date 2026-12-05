@@ -14,7 +14,14 @@ export default function EntryPage() {
   const [search, setSearch] = useState('')
   const [selectedUser, setSelectedUser] = useState(null)
 
-  const today = new Date().toISOString().split('T')[0]
+  const getLocalDateString = (date = new Date()) => {
+    const year = date.getFullYear()
+    const month = String(date.getMonth() + 1).padStart(2, '0')
+    const day = String(date.getDate()).padStart(2, '0')
+    return `${year}-${month}-${day}`
+  }
+
+  const today = getLocalDateString()
   const [entryDate, setEntryDate] = useState(today)
   const isToday = entryDate === today
 
@@ -150,7 +157,7 @@ export default function EntryPage() {
       await API.post('/transaction/add', {
         personId: selectedUser._id,
         type: activeTab === 'seller' ? 'collection' : 'delivery',
-        date: new Date(entryDate).toISOString(),
+        date: new Date(`${entryDate}T12:00:00`).toISOString(),
         items: [{
           productId: activeProduct._id,
           quantity: Number(qty),
@@ -244,8 +251,23 @@ export default function EntryPage() {
             </button>
           </div>
 
-          {/* Quick "Today" button */}
-          <div className="p-3 border-b border-slate-100">
+          {/* Date picker */}
+          <div className="p-3 border-b border-slate-100 space-y-2">
+            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wide" htmlFor="back-date">
+              Enter data for a previous date
+            </label>
+            <input
+              id="back-date"
+              type="date"
+              max={today}
+              value={entryDate}
+              onChange={(e) => {
+                if (e.target.value && e.target.value <= today) {
+                  handlePickDate(e.target.value)
+                }
+              }}
+              className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-bold text-slate-700 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+            />
             <button
               onClick={() => handlePickDate(today)}
               className={`w-full py-2.5 rounded-xl font-bold text-sm transition-all ${entryDate === today
@@ -253,7 +275,7 @@ export default function EntryPage() {
                 : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
               }`}
             >
-              📅 Today — {formatDate(today)}
+              Today — {formatDate(today)}
             </button>
           </div>
 

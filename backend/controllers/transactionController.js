@@ -20,7 +20,19 @@ const addTransaction = async (req, res) => {
     });
 
     const transactionData = { personId, type, items: calculatedItems, companyId: req.companyId };
-    if (date) { transactionData.date = new Date(date); }
+    if (date) {
+      const transactionDate = new Date(date);
+      if (Number.isNaN(transactionDate.getTime())) {
+        return res.status(400).json({ error: "Invalid transaction date" });
+      }
+
+      const now = new Date();
+      const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+      if (transactionDate > endOfToday) {
+        return res.status(400).json({ error: "Future dates are not allowed" });
+      }
+      transactionData.date = transactionDate;
+    }
 
     const transaction = new Transaction(transactionData);
     await transaction.save();
