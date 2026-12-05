@@ -34,8 +34,13 @@ export default function EntryPage() {
     // Auto-save/Draft recovery
     const draft = localStorage.getItem('entry_draft')
     if (draft) {
-      const parsed = JSON.parse(draft)
-      if (parsed.date === entryDate && parsed.userId) {
+      let parsed
+      try {
+        parsed = JSON.parse(draft)
+      } catch {
+        localStorage.removeItem('entry_draft')
+      }
+      if (parsed?.date === entryDate && parsed.userId) {
         const user = users.find(u => u._id === parsed.userId)
         if (user) {
           setSelectedUser(user)
