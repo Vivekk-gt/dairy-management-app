@@ -71,6 +71,7 @@ export default function Manage() {
 
   const handleUpdateProfile = async () => {
     if(!accName || !accPhone || !accEmail || isSaving) return;
+    if(!accPass) return alert("Enter your current password to save profile changes.");
     setIsSaving(true);
     try {
       const res = await API.put('/auth/profile/update', { 
@@ -78,16 +79,16 @@ export default function Manage() {
         name: accName, 
         phone: accPhone, 
         email: accEmail,
-        password: accPass || undefined,
+        password: accPass,
         newPassword: accNewPass || undefined
       })
-      setAdmin(res.data.admin)
+      setAdmin(res.data.admin, res.data.token)
       setAccPass('')
       setAccNewPass('')
       alert("Profile updated successfully!")
     } catch(e) { 
       console.error(e)
-      alert(e.response?.data?.error || "Failed to update profile") 
+      alert(e.message || "Failed to update profile")
     }
     setIsSaving(false);
   }
@@ -101,7 +102,7 @@ export default function Manage() {
         upiId: accUpi,
         password: upiConfirmPass
       })
-      setAdmin(res.data.admin)
+      setAdmin(res.data.admin, res.data.token)
       setUpiConfirmPass('')
       alert("UPI ID updated successfully!")
     } catch(e) { 
@@ -332,9 +333,12 @@ export default function Manage() {
                   <input type="email" className="w-full bg-white border border-slate-200 p-3 rounded-xl outline-none" value={accEmail} onChange={e=>setAccEmail(e.target.value)} placeholder="Email"/>
                   
                   <div className="pt-2 border-t border-slate-200 mt-2">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase mb-2">Change Password (optional)</p>
-                    <input type="password" underline="none" className="w-full bg-white border border-slate-200 p-3 rounded-xl outline-none mb-2" value={accNewPass} onChange={e=>setAccNewPass(e.target.value)} placeholder="New Password"/>
-                    <input type="password" underline="none" className="w-full bg-emerald-50 border border-emerald-100 p-3 rounded-xl outline-none" value={accPass} onChange={e=>setAccPass(e.target.value)} placeholder="Verify Current Password to save"/>
+                    <label className="block text-[10px] font-bold text-slate-500 uppercase mb-2">
+                      Current password required to save profile changes
+                      <input type="password" autoComplete="current-password" className="w-full bg-emerald-50 border border-emerald-100 p-3 rounded-xl outline-none mt-2 normal-case" value={accPass} onChange={e=>setAccPass(e.target.value)} placeholder="Current Password"/>
+                    </label>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase mb-2 mt-3">Change Password (optional)</p>
+                    <input type="password" autoComplete="new-password" className="w-full bg-white border border-slate-200 p-3 rounded-xl outline-none" value={accNewPass} onChange={e=>setAccNewPass(e.target.value)} placeholder="New Password"/>
                   </div>
 
                   <button onClick={handleUpdateProfile} disabled={isSaving} className="w-full bg-slate-800 text-white font-bold py-3.5 rounded-xl shadow-md mt-4">

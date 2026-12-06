@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { User, Search, Phone, FileText, MessageCircle, CreditCard, CheckCircle, ChevronDown, ChevronUp } from 'lucide-react'
 import { useStore } from '../store/store'
 import API from '../api/api'
@@ -6,7 +7,13 @@ import API from '../api/api'
 export default function Ledger() {
   const users = useStore((state) => state.users)
   const admin = useStore((state) => state.admin)
-  const [activeTab, setActiveTab] = useState('consumer')
+  const fetchUsers = useStore((state) => state.fetchUsers)
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const [activeTab, setActiveTab] = useState(() => {
+    const requestedTab = searchParams.get('tab')
+    return requestedTab === 'seller' ? 'seller' : 'consumer'
+  })
   const [search, setSearch] = useState('')
   const [selectedUser, setSelectedUser] = useState(null)
   const [ledgerData, setLedgerData] = useState(null)
@@ -18,11 +25,66 @@ export default function Ledger() {
   const [showPayment, setShowPayment] = useState(false)
   const [payAmount, setPayAmount] = useState('')
   const [payMode, setPayMode] = useState('cash')
+  const [payDate, setPayDate] = useState(new Date().toLocaleDateString('en-CA'))
+  const [payNote, setPayNote] = useState('')
   const [payLoading, setPayLoading] = useState(false)
+  const [paymentHistory, setPaymentHistory] = useState([])
+  const [loadedPaymentHistoryKey, setLoadedPaymentHistoryKey] = useState('')
+  const handledUserRequest = useRef('')
+  const isPaymentHistory = searchParams.get('view') === 'payments'
+  const paymentHistoryKey = `${searchParams.get('role') || 'consumer'}:${searchParams.get('date') || 'all'}`
+  const paymentHistoryLoading = isPaymentHistory && loadedPaymentHistoryKey !== paymentHistoryKey
+  const pendingOnly = searchParams.get('pending') === '1'
 
   const filteredUsers = users.filter(u =>
-    u.role === activeTab && (u.name || '').toLowerCase().includes((search || '').toLowerCase())
+    u.role === activeTab && (!pendingOnly || u.pending > 0) &&
+    (u.name || '').toLowerCase().includes((search || '').toLowerCase())
   )
+  useEffect(() => {
+    if (!isPaymentHistory) return
+    let active = true
+    const date = searchParams.get('date')
+    const params = { role: searchParams.get('role') || 'consumer' }
+    if (date) {
+      params.startDate = date
+      params.endDate = date
+    }
+    API.get('/payment/history', { params })
+      .then(res => {
+        if (active) {
+          setPaymentHistory(res.data.payments || [])
+          setLoadedPaymentHistoryKey(paymentHistoryKey)
+        }
+      })
+      .catch(error => {
+        console.error(error)
+        if (active) {
+          setPaymentHistory([])
+          setLoadedPaymentHistoryKey(paymentHistoryKey)
+        }
+      })
+    return () => { active = false }
+  }, [isPaymentHistory, paymentHistoryKey, searchParams])
+
+  useEffect(() => {
+    const userId = searchParams.get('userId')
+    if (!userId || !users.length) return
+    const recordPayment = searchParams.get('recordPayment') === '1'
+    const requestKey = `${userId}:${recordPayment}`
+    if (handledUserRequest.current === requestKey) return
+    const user = users.find(item => item._id === userId)
+    if (!user) return
+    handledUserRequest.current = requestKey
+    API.get(`/user/ledger/${user._id}`)
+      .then(res => {
+        setActiveTab(user.role)
+        setSelectedUser(user)
+        setLedgerData(res.data)
+        setShowPayment(recordPayment)
+      })
+      .catch(error => console.error(error))
+      .finally(() => setLoading(false))
+  }, [searchParams, users])
 
   const fetchLedger = async (user) => {
     setSelectedUser(user)
@@ -46,13 +108,17 @@ export default function Ledger() {
       await API.post('/payment/add', {
         personId: selectedUser._id,
         amount: Number(payAmount),
-        mode: payMode
+        mode: payMode,
+        date: payDate ? new Date(`${payDate}T12:00:00`).toISOString() : undefined,
+        note: payNote
       })
       setPayAmount('')
+      setPayNote('')
       setShowPayment(false)
       // Refresh ledger
       const res = await API.get(`/user/ledger/${selectedUser._id}`)
       setLedgerData(res.data)
+      await fetchUsers()
     } catch(e) {
       console.error(e)
       alert('Failed to add payment')
@@ -115,20 +181,21 @@ export default function Ledger() {
       const first = reminders[0]
       const encoded = encodeURIComponent(first.message)
       window.location.href = `https://wa.me/91${first.phone}?text=${encoded}`
-    } catch(e) {
+    } catch {
       alert('Failed to send reminders')
     }
   }
 
   // Format date
   const fmtDate = (d) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+  const fmtDateTime = (d) => new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 
   return (
     <div className="flex flex-col min-h-screen bg-slate-50">
       <div className="flex-1 overflow-y-auto pb-28 p-4">
         <div className="mb-6 mt-2 flex justify-between items-center">
           <h1 className="text-2xl font-bold text-slate-800">Ledger</h1>
-          {!selectedUser && (
+          {!selectedUser && !isPaymentHistory && (
             <button
               onClick={handleSendReminders}
               className="bg-emerald-600 text-white text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-1.5 shadow-sm active:bg-emerald-700"
@@ -140,6 +207,33 @@ export default function Ledger() {
 
         {!selectedUser ? (
           <div className="space-y-4">
+            {isPaymentHistory ? (
+              <section className="space-y-3">
+                <button type="button" onClick={() => navigate('/ledger')} className="text-emerald-700 font-bold text-sm">← Back to Ledgers</button>
+                <div className="flex justify-between items-center">
+                  <h2 className="font-bold text-slate-800">{searchParams.get('date') ? 'Payments Today' : 'Payment History'}</h2>
+                  <span className="text-xs font-bold text-slate-500">{paymentHistory.length} records</span>
+                </div>
+                {paymentHistoryLoading && <div className="space-y-2 animate-pulse">{[1, 2, 3].map(item => <div key={item} className="h-16 bg-white rounded-xl" />)}</div>}
+                {!paymentHistoryLoading && paymentHistory.map(payment => (
+                  <button
+                    type="button"
+                    key={payment._id}
+                    onClick={() => payment.personId?._id && fetchLedger(users.find(user => user._id === payment.personId._id) || payment.personId)}
+                    className="w-full bg-white p-4 rounded-xl border border-slate-100 flex justify-between items-start text-left active:bg-slate-50"
+                  >
+                    <span className="min-w-0">
+                      <span className="block font-bold text-slate-800 truncate">{payment.personId?.name || 'Unknown user'}</span>
+                      <span className="block text-xs text-slate-500 capitalize">{payment.mode} · {payment.personId?.role || 'user'} · {fmtDateTime(payment.date)}</span>
+                      {payment.note && <span className="block text-xs text-slate-400 mt-1">{payment.note}</span>}
+                    </span>
+                    <span className="font-black text-emerald-700 whitespace-nowrap ml-3">₹{payment.amount}</span>
+                  </button>
+                ))}
+                {!paymentHistoryLoading && paymentHistory.length === 0 && <p className="text-center text-slate-400 py-10 text-sm">No payment records found.</p>}
+              </section>
+            ) : (
+              <>
             <div className="flex bg-slate-200/50 p-1 rounded-xl">
               <button
                 onClick={() => { setActiveTab('consumer'); setSearch(''); }}
@@ -184,9 +278,11 @@ export default function Ledger() {
                     <div className={`w-2 h-2 rounded-full ${u.pending > 0 ? 'bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.4)]' : 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.4)]'}`}></div>
                     <div className="flex flex-col">
                       <p className={`text-sm font-black ${u.pending > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-                        ₹{u.pending || 0}
+                        ₹{Math.abs(u.pending || 0)}
                       </p>
-                      <p className="text-[9px] font-bold text-slate-400 uppercase tracking-tighter">Pending</p>
+                      <p className="text-[9px] font-bold text-slate-400 uppercase tracking-tighter">
+                        {activeTab === 'seller' ? (u.pending > 0 ? 'You Owe' : u.pending < 0 ? 'Advance' : 'Settled') : 'Pending'}
+                      </p>
                     </div>
                   </div>
 
@@ -196,6 +292,8 @@ export default function Ledger() {
                 <div className="text-center text-slate-400 py-10 text-sm">No {activeTab}s found.</div>
               )}
             </div>
+              </>
+            )}
           </div>
         ) : (
           <div className="flex flex-col space-y-4">
@@ -228,16 +326,18 @@ export default function Ledger() {
               <div className="space-y-4">
                 <div className="grid grid-cols-3 gap-2">
                   <div className="bg-white p-3 rounded-2xl border border-slate-100 text-center shadow-sm">
-                    <p className="text-slate-400 text-[10px] font-bold uppercase tracking-tight">Total</p>
+                    <p className="text-slate-400 text-[10px] font-bold uppercase tracking-tight">{selectedUser.role === 'seller' ? 'Total Purchases' : 'Total'}</p>
                     <p className="text-base font-black text-slate-700">₹{ledgerData.totalTransactionsAmount}</p>
                   </div>
                   <div className="bg-white p-3 rounded-2xl border border-emerald-100 text-center shadow-sm">
-                    <p className="text-emerald-500 text-[10px] font-bold uppercase tracking-tight">Paid</p>
+                    <p className="text-emerald-500 text-[10px] font-bold uppercase tracking-tight">{selectedUser.role === 'seller' ? 'Total Paid' : 'Paid'}</p>
                     <p className="text-base font-black text-emerald-700">₹{ledgerData.totalPaymentsAmount}</p>
                   </div>
                   <div className={`p-3 rounded-2xl border text-center shadow-sm ${ledgerData.pendingAmount > 0 ? 'bg-rose-50 border-rose-100' : 'bg-emerald-50 border-emerald-100'}`}>
                     <p className={`text-[10px] font-bold uppercase tracking-tight ${ledgerData.pendingAmount > 0 ? 'text-rose-500' : 'text-emerald-500'}`}>
-                      {selectedUser.role === 'seller' ? 'We Owe' : 'Due'}
+                      {selectedUser.role === 'seller'
+                        ? ledgerData.pendingAmount > 0 ? 'You Owe' : ledgerData.pendingAmount < 0 ? 'Advance/Credit' : 'Settled'
+                        : 'Due'}
                     </p>
                     <p className={`text-base font-black ${ledgerData.pendingAmount > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
                       ₹{Math.abs(ledgerData.pendingAmount)}
@@ -281,13 +381,18 @@ export default function Ledger() {
                     <div className="p-4 space-y-4 bg-white border-t border-slate-100 animate-in slide-in-from-top-2 duration-200">
                       {/* Quick amounts */}
                       <div className="grid grid-cols-4 gap-2">
-                        {[100, 200, 500, ledgerData.pendingAmount].map((amt, i) => (
+                        {[
+                          { amount: 100, label: '+100' },
+                          { amount: 200, label: '+200' },
+                          { amount: 500, label: '+500' },
+                          ...(ledgerData.pendingAmount > 0 ? [{ amount: ledgerData.pendingAmount, label: 'Full' }] : [])
+                        ].map(({ amount, label }) => (
                           <button
-                            key={i}
-                            onClick={() => setPayAmount(String(amt))}
-                            className={`py-2 rounded-xl font-bold text-xs border transition-all ${payAmount === String(amt) ? 'bg-emerald-600 border-emerald-600 text-white shadow-md' : 'bg-white border-slate-200 text-slate-600 active:bg-slate-50'}`}
+                            key={label}
+                            onClick={() => setPayAmount(String(amount))}
+                            className={`py-2 rounded-xl font-bold text-xs border transition-all ${payAmount === String(amount) ? 'bg-emerald-600 border-emerald-600 text-white shadow-md' : 'bg-white border-slate-200 text-slate-600 active:bg-slate-50'}`}
                           >
-                            {i === 3 ? 'Full' : `+${amt}`}
+                            {label}
                           </button>
                         ))}
                       </div>
@@ -302,6 +407,12 @@ export default function Ledger() {
                           onChange={e => setPayAmount(e.target.value)}
                         />
                       </div>
+
+                      <label className="block text-xs font-bold text-slate-500">
+                        Payment date
+                        <input type="date" max={new Date().toLocaleDateString('en-CA')} value={payDate} onChange={event => setPayDate(event.target.value)} className="mt-1 w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-700" />
+                      </label>
+                      <input type="text" maxLength={200} placeholder="Optional payment note" value={payNote} onChange={event => setPayNote(event.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-700" />
 
                       {/* Mode */}
                       <div className="flex gap-2 p-1 bg-slate-100 rounded-xl">

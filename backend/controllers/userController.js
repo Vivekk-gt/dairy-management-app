@@ -59,26 +59,53 @@ const getAllUsers = async (req, res) => {
     const userMap = {};
     users.forEach((u) => {
       const id = u._id.toString();
-      userMap[id] = { ...u, totalDelivered: 0, totalCollectionTrx: 0, totalPaid: 0, pending: 0 };
+      userMap[id] = {
+        ...u,
+        totalDelivered: 0,
+        totalCollectionTrx: 0,
+        totalPurchaseValue: 0,
+        totalPaid: 0,
+        pending: 0,
+        lastPurchaseDate: null,
+        lastPaymentDate: null
+      };
     });
 
     transactions.forEach((t) => {
       const pid = t.personId?.toString();
       if (!pid || !userMap[pid]) return;
       const sum = (Array.isArray(t.items) ? t.items : []).reduce((acc, item) => acc + (item.total || 0), 0);
-      if (t.type === 'delivery') userMap[pid].totalDelivered += sum;
-      else userMap[pid].totalCollectionTrx += sum;
+      if (t.type === 'delivery') {
+        userMap[pid].totalDelivered += sum;
+      } else if (t.type === 'collection') {
+        userMap[pid].totalCollectionTrx += sum;
+        if (userMap[pid].role === 'seller') {
+          userMap[pid].totalPurchaseValue += sum;
+          const date = t.date || t.createdAt;
+          if (date && (!userMap[pid].lastPurchaseDate || new Date(date) > new Date(userMap[pid].lastPurchaseDate))) {
+            userMap[pid].lastPurchaseDate = date;
+          }
+        }
+      }
     });
 
     payments.forEach((p) => {
       const pid = p.personId?.toString();
       if (!pid || !userMap[pid]) return;
       userMap[pid].totalPaid += p.amount || 0;
+      const date = p.date || p.createdAt;
+      if (date && (!userMap[pid].lastPaymentDate || new Date(date) > new Date(userMap[pid].lastPaymentDate))) {
+        userMap[pid].lastPaymentDate = date;
+      }
     });
 
     const usersWithPending = Object.values(userMap).map((u) => ({
       ...u,
-      pending: Math.max(0, u.totalDelivered - u.totalCollectionTrx - u.totalPaid)
+      pending: u.role === 'seller'
+        ? u.totalPurchaseValue - u.totalPaid
+        : u.role === 'consumer'
+          ? Math.max(0, u.totalDelivered - u.totalPaid)
+          : 0
     }));
 
     res.json({ users: usersWithPending });
@@ -94,6 +121,8 @@ const getLedger = async (req, res) => {
   }
   try {
     const { userId } = req.params;
+    const user = await User.findOne({ _id: userId, companyId: req.companyId }).select('name role').lean();
+    if (!user) return res.status(404).json({ error: "User not found" });
 
     const transactions = await Transaction.find({ personId: userId, companyId: req.companyId })
       .populate('items.productId', 'name unit')
@@ -103,7 +132,13 @@ const getLedger = async (req, res) => {
     const productMap = {};
     let totalTransactionsAmount = 0;
 
-    transactions.forEach((t) => {
+    const ledgerTransactions = user.role === 'seller'
+      ? transactions.filter(t => t.type === 'collection')
+      : user.role === 'consumer'
+        ? transactions.filter(t => t.type === 'delivery')
+        : [];
+
+    ledgerTransactions.forEach((t) => {
       (Array.isArray(t.items) ? t.items : []).forEach((item) => {
         totalTransactionsAmount += item.total || 0;
         const prodId = item.productId?._id?.toString() || item.productId?.toString();
@@ -129,12 +164,43 @@ const getLedger = async (req, res) => {
     const totalPaymentsAmount = payments.reduce((acc, p) => acc + (p.amount || 0), 0);
     const pendingAmount = totalTransactionsAmount - totalPaymentsAmount;
 
+    const history = [
+      ...ledgerTransactions.map(t => ({
+        _id: t._id,
+        type: 'purchase',
+        description: user.role === 'seller' ? 'Purchase from seller' : (t.type === 'delivery' ? 'Product delivery' : 'Collection adjustment'),
+        amount: (t.items || []).reduce((sum, item) => sum + (item.total || 0), 0),
+        date: t.date || t.createdAt,
+        transaction: t
+      })),
+      ...payments.map(p => ({
+        _id: p._id,
+        type: 'payment',
+        description: user.role === 'seller' ? 'Payment to seller' : 'Payment received',
+        amount: p.amount || 0,
+        mode: p.mode,
+        note: p.note || '',
+        date: p.date || p.createdAt
+      }))
+    ].sort((a, b) => new Date(a.date) - new Date(b.date));
+
+    let runningBalance = 0;
+    history.forEach(record => {
+      if (record.type === 'payment') runningBalance -= record.amount;
+      else if (user.role === 'seller' || record.transaction?.type === 'delivery') runningBalance += record.amount;
+      else runningBalance -= record.amount;
+      record.runningBalance = runningBalance;
+    });
+
     res.json({ 
+      user: { _id: user._id, name: user.name, role: user.role },
       totalTransactionsAmount, 
       totalPaymentsAmount, 
       pendingAmount,
+      totalPurchaseValue: user.role === 'seller' ? totalTransactionsAmount : undefined,
+      history: history.reverse(),
       productBreakdown,
-      transactions,
+      transactions: ledgerTransactions,
       payments
     });
   } catch (error) {

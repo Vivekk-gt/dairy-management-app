@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const Transaction = require("../models/Transaction");
+const { getBusinessDateParts, startOfBusinessDay, endOfBusinessDay } = require("../utils/businessDate");
 
 const addTransaction = async (req, res) => {
   if (mongoose.connection.readyState !== 1) {
@@ -27,7 +28,7 @@ const addTransaction = async (req, res) => {
       }
 
       const now = new Date();
-      const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+      const endOfToday = endOfBusinessDay(now);
       if (transactionDate > endOfToday) {
         return res.status(400).json({ error: "Future dates are not allowed" });
       }
@@ -65,13 +66,12 @@ const getTodayTransactions = async (req, res) => {
     if (startDate || endDate) {
       filter.date = {};
       if (startDate) {
-        const start = new Date(startDate);
+        const start = startOfBusinessDay(startDate);
         if (!isNaN(start)) filter.date.$gte = start;
       }
       if (endDate) {
-        const end = new Date(endDate);
+        const end = endOfBusinessDay(endDate);
         if (!isNaN(end)) {
-          end.setHours(23, 59, 59, 999);
           filter.date.$lte = end;
         }
       }
@@ -90,10 +90,8 @@ const getTransactionsByDate = async (req, res) => {
   if (mongoose.connection.readyState !== 1) return res.status(503).json({ error: "No DB" });
   try {
     const { dateStr } = req.params;
-    const startOfTarget = new Date(dateStr);
-    startOfTarget.setHours(0, 0, 0, 0);
-    const endOfTarget = new Date(dateStr);
-    endOfTarget.setHours(23, 59, 59, 999);
+    const startOfTarget = startOfBusinessDay(dateStr);
+    const endOfTarget = endOfBusinessDay(dateStr);
 
     const transactions = await Transaction.find({
       companyId: req.companyId,
@@ -122,9 +120,10 @@ const getActiveDates = async (req, res) => {
     transactions.forEach((t) => {
       const d = new Date(t.date);
       if (!isNaN(d)) {
-        const yyyy = d.getFullYear();
-        const mm = String(d.getMonth() + 1).padStart(2, '0');
-        const dd = String(d.getDate()).padStart(2, '0');
+        const { year, month, day } = getBusinessDateParts(d);
+        const yyyy = year;
+        const mm = String(month).padStart(2, '0');
+        const dd = String(day).padStart(2, '0');
         dateSet.add(`${yyyy}-${mm}-${dd}`);
       }
     });

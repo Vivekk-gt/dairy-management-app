@@ -59,15 +59,16 @@ export const useStore = create((set) => ({
   
   markReady: () => set({ isReady: true }),
   
-  updateAdmin: (admin) => {
+  updateAdmin: (admin, tokenOverride) => {
     if (!admin) return
     const normalizedAdmin = { ...admin, email: (admin.email || '').toLowerCase().trim() }
-    const token = localStorage.getItem('dairyToken')
+    const token = tokenOverride || localStorage.getItem('dairyToken')
     const authPayload = { token, user: normalizedAdmin, companyId: normalizedAdmin.email }
+    if (token) localStorage.setItem('dairyToken', token)
     localStorage.setItem('dairyAdmin', JSON.stringify(normalizedAdmin))
     localStorage.setItem('companyId', normalizedAdmin.email)
     localStorage.setItem('dairyAuth', JSON.stringify(authPayload))
-    set({ admin: normalizedAdmin, companyId: normalizedAdmin.email })
+    set({ admin: normalizedAdmin, token, companyId: normalizedAdmin.email })
   },
   
   fetchAdmins: async () => {

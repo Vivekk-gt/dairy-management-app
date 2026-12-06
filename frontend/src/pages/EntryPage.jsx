@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Search, History, CheckCircle2, Calendar, ChevronLeft, X } from 'lucide-react'
 import { useStore } from '../store/store'
 import API from '../api/api'
 import cowIcon from '../assets/cow.png'
 
 export default function EntryPage() {
+  const [searchParams] = useSearchParams()
   const users = useStore((state) => state.users)
   const products = useStore((state) => state.products)
   const todaysTransactions = useStore((state) => state.todaysTransactions)
@@ -22,11 +24,16 @@ export default function EntryPage() {
   }
 
   const today = getLocalDateString()
-  const [entryDate, setEntryDate] = useState(today)
+  const [entryDate, setEntryDate] = useState(() => {
+    const requestedDate = searchParams.get('date')
+    return requestedDate && /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) && requestedDate <= today
+      ? requestedDate
+      : today
+  })
   const isToday = entryDate === today
 
   // Date history panel
-  const [showDatePanel, setShowDatePanel] = useState(false)
+  const [showDatePanel, setShowDatePanel] = useState(() => searchParams.get('history') === '1')
   const [activeDates, setActiveDates] = useState([])
   const [dateEntries, setDateEntries] = useState([]) // entries for a viewed date
 
@@ -37,6 +44,11 @@ export default function EntryPage() {
   // Fetch ticks whenever entryDate changes
   useEffect(() => {
     fetchToday(entryDate)
+    if (searchParams.get('history') === '1') {
+      API.get(`/transaction/date/${entryDate}`)
+        .then(res => setDateEntries(res.data.transactions || []))
+        .catch(error => { console.error(error); setDateEntries([]) })
+    }
     
     // Auto-save/Draft recovery
     const draft = localStorage.getItem('entry_draft')
@@ -59,7 +71,7 @@ export default function EntryPage() {
         }
       }
     }
-  }, [entryDate, users, products])
+  }, [entryDate, users, products, searchParams, fetchToday])
 
   // Save draft whenever state changes
   useEffect(() => {
@@ -206,11 +218,6 @@ export default function EntryPage() {
   }
 
   // Helper: look up user name by ID
-  const getUserName = (userId) => {
-    const u = users.find(usr => usr._id === userId)
-    return u ? u.name : 'Unknown User'
-  }
-
   // Format date for display
   const formatDate = (dateStr) => {
     const d = new Date(dateStr)
@@ -302,7 +309,7 @@ export default function EntryPage() {
       )}
 
       {/* Show saved entries for the selected date */}
-      {!isToday && dateEntries.length > 0 && !showDatePanel && (
+      {(!isToday || searchParams.get('history') === '1') && dateEntries.length > 0 && !showDatePanel && (
         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mb-4">
           <div className="flex justify-between items-center mb-3">
             <h3 className="font-bold text-amber-800 text-sm">
@@ -333,7 +340,7 @@ export default function EntryPage() {
       )}
 
       {/* Non-today info bar */}
-      {!isToday && dateEntries.length === 0 && !showDatePanel && (
+      {(!isToday || searchParams.get('history') === '1') && dateEntries.length === 0 && !showDatePanel && (
         <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 mb-4 text-center">
           <p className="text-slate-500 text-sm font-medium">No entries saved for {formatDate(entryDate)}</p>
         </div>
